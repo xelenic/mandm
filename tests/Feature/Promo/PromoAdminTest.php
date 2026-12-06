@@ -118,6 +118,50 @@ it('lets admins update a claim\'s hand-over status and notes', function () {
         ->notes->toBe('Couriered on 20 Dec');
 });
 
+it('lets admins add the winner\'s address and mark them as contacted', function () {
+    $this->freezeSecond();
+    $claim = Claim::factory()->create();
+
+    expect($claim->fresh())->is_contacted->toBeFalse()->contacted_at->toBeNull();
+
+    Livewire::test(EditClaim::class, ['record' => $claim->getRouteKey()])
+        ->fillForm([
+            'address' => "12 Galle Road\nColombo 03",
+            'is_contacted' => true,
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($claim->fresh())
+        ->address->toBe("12 Galle Road\nColombo 03")
+        ->is_contacted->toBeTrue()
+        ->contacted_at->toEqual(now());
+
+    // Taking the mark off clears when they were contacted.
+    Livewire::test(EditClaim::class, ['record' => $claim->getRouteKey()])
+        ->fillForm(['is_contacted' => false])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($claim->fresh())->is_contacted->toBeFalse()->contacted_at->toBeNull();
+});
+
+it('marks winners as contacted from the claims list and filters by it', function () {
+    $this->freezeSecond();
+    [$called, $waiting] = Claim::factory()->count(2)->create();
+
+    Livewire::test(ListClaims::class)
+        ->call('updateTableColumnState', 'is_contacted', (string) $called->getKey(), true)
+        ->filterTable('is_contacted', true)
+        ->assertCanSeeTableRecords([$called])
+        ->assertCanNotSeeTableRecords([$waiting])
+        ->filterTable('is_contacted', false)
+        ->assertCanSeeTableRecords([$waiting])
+        ->assertCanNotSeeTableRecords([$called]);
+
+    expect($called->fresh())->is_contacted->toBeTrue()->contacted_at->toEqual(now());
+});
+
 it('does not allow claims to be created or deleted in the admin panel', function () {
     $claim = Claim::factory()->create();
 
@@ -136,6 +180,22 @@ it('downloads claims as CSV, defusing spreadsheet formulas', function () {
     $response->assertOk();
     expect($csv)->toContain("'=HYPERLINK")
         ->and($csv)->toContain(',+94771234567,');
+});
+
+it('includes the address and contacted mark in the CSV, even without an email', function () {
+    $this->freezeSecond();
+    $claim = Claim::factory()->create(['email' => null]);
+    $claim->forceFill(['address' => '12 Galle Road, Colombo 03', 'is_contacted' => true])->save();
+
+    $csv = $this->get(URL::temporarySignedRoute('admin.claims.export', now()->addMinute()))->streamedContent();
+    $rows = array_map(str_getcsv(...), explode("\n", trim($csv)));
+    $row = array_combine($rows[0], $rows[1]);
+
+    expect($row)
+        ->contacted->toBe('Yes')
+        ->contacted_at->toBe(now()->toDateTimeString())
+        ->address->toBe('12 Galle Road, Colombo 03')
+        ->email->toBe('');
 });
 
 it('shows promo stats on the dashboard', function () {

@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\Claims\Schemas;
 
 use App\Enums\ClaimStatus;
+use App\Models\Claim;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -20,6 +22,11 @@ class ClaimForm
                 Section::make('Hand-over')
                     ->description('Update this as the winner is contacted and receives their voucher.')
                     ->schema([
+                        Toggle::make('is_contacted')
+                            ->label('Winner contacted')
+                            ->helperText(fn (?Claim $record): ?string => $record?->contacted_at
+                                ? 'Marked as contacted on '.$record->contacted_at->format('j M Y, g:i A').'.'
+                                : null),
                         Select::make('status')
                             ->options(ClaimStatus::class)
                             ->required(),
@@ -59,6 +66,13 @@ class ClaimForm
                         TextInput::make('nic')
                             ->label('NIC')
                             ->maxLength(12),
+                        // Not asked on the lucky draw form; added after contacting the winner.
+                        Textarea::make('address')
+                            ->label('Delivery address')
+                            ->rows(3)
+                            ->maxLength(1000)
+                            ->placeholder('Where to deliver the voucher')
+                            ->columnSpanFull(),
                     ]),
             ]);
     }

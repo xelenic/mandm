@@ -7,7 +7,9 @@ use App\Enums\Gift;
 use Filament\Actions\EditAction;
 use Filament\Support\Enums\FontFamily;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 
 class ClaimsTable
@@ -35,6 +37,19 @@ class ClaimsTable
                 TextColumn::make('email')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('address')
+                    ->searchable()
+                    ->limit(40)
+                    ->placeholder('Not added')
+                    ->toggleable(),
+                ToggleColumn::make('is_contacted')
+                    ->label('Contacted')
+                    ->sortable(),
+                TextColumn::make('contacted_at')
+                    ->label('Contacted at')
+                    ->dateTime()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status')
                     ->badge()
                     ->sortable(),
@@ -50,6 +65,10 @@ class ClaimsTable
             ->filters([
                 SelectFilter::make('status')
                     ->options(ClaimStatus::class),
+                TernaryFilter::make('is_contacted')
+                    ->label('Contacted')
+                    ->trueLabel('Contacted')
+                    ->falseLabel('Not contacted yet'),
                 SelectFilter::make('gift')
                     ->options(Gift::class),
             ])
