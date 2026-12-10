@@ -6,6 +6,7 @@ use App\Enums\Gift;
 use App\Exceptions\GiftAlreadyClaimed;
 use App\Models\Claim;
 use App\Models\QrCode;
+use App\Models\TryAgainScan;
 use App\Support\LuckyDrawImage;
 
 beforeEach(function () {
@@ -263,6 +264,17 @@ describe('try-again card flow (screens 1 → 2 → 7)', function () {
             ->assertSee('character-waving.webp')
             ->assertSee('href="'.route('redeem.try-again').'"', false);
     });
+
+    it('counts each scan of the try-again card, but not going back to its menu', function () {
+        $this->get('/try-again')->assertOk();
+        $this->get('/try-again')->assertOk();
+
+        // The How to Join pop-up and "Back to Menu" are the same visit.
+        $this->get('/try-again?how-to-join=1')->assertOk();
+        $this->from(route('lucky.try-again.result'))->get('/try-again')->assertOk();
+
+        expect(TryAgainScan::count())->toBe(2);
+    });
 });
 
 describe('typing the code (home page, no card scanned)', function () {
@@ -301,6 +313,8 @@ describe('typing the code (home page, no card scanned)', function () {
 
     it('opens "Thanks for joining in" for the code on the try-again card', function (string $typed) {
         $this->post('/draw', ['code' => $typed])->assertRedirect('/try-again/result');
+
+        expect(TryAgainScan::count())->toBe(1);
     })->with(['MM-M3RRYXM4S', 'M3RRYXM4S', 'mm m3rry xm4s']);
 
     it('explains when a code is not found, keeping what was typed', function () {

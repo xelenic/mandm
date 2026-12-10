@@ -6,6 +6,7 @@ use App\Actions\ClaimGift;
 use App\Exceptions\GiftAlreadyClaimed;
 use App\Http\Requests\ClaimDetailsRequest;
 use App\Models\QrCode;
+use App\Models\TryAgainScan;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,7 @@ class LuckyDrawController extends Controller
         );
 
         if (QrCode::isTypedTryAgainCode($request->string('code'))) {
+            TryAgainScan::record();
             $request->session()->put(self::MENU, route('redeem.try-again'));
 
             return redirect()->route('lucky.try-again.result');
@@ -66,8 +68,19 @@ class LuckyDrawController extends Controller
 
     // ---- Try-again card (every pack without a gift) -------------------------
 
+    /**
+     * Screen 1 for the try-again card: where its QR code points.
+     *
+     * Every visit straight from the QR code is counted. Coming back from
+     * another page of the site ("Back to Menu") or reopening the menu for
+     * the How to Join pop-up is the same person, so it isn't.
+     */
     public function tryAgainMenu(Request $request): View
     {
+        if (! $this->cameFromThisSite($request) && ! $request->boolean('how-to-join')) {
+            TryAgainScan::record();
+        }
+
         return $this->menu($request, route('lucky.try-again.draw'));
     }
 
@@ -288,6 +301,17 @@ class LuckyDrawController extends Controller
         }
 
         return $qrCode;
+    }
+
+    /**
+     * Whether the person followed a link on this site to get here. Scanning
+     * a QR code opens the page without a referring page from this site.
+     */
+    private function cameFromThisSite(Request $request): bool
+    {
+        $referer = (string) $request->headers->get('referer');
+
+        return $referer !== '' && parse_url($referer, PHP_URL_HOST) === $request->getHost();
     }
 
     private function claimedHere(Request $request, QrCode $qrCode): bool

@@ -9,6 +9,7 @@ use App\Filament\Resources\QrCodes\Pages\ListQrCodes;
 use App\Filament\Widgets\PromoStatsOverview;
 use App\Models\Claim;
 use App\Models\QrCode;
+use App\Models\TryAgainScan;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\URL;
@@ -95,11 +96,16 @@ it('shows a gift QR code preview', function () {
         ->assertMountedActionModalSee($qrCode->url());
 });
 
-it('shows the shared try-again QR code', function () {
+it('shows the shared try-again QR code and how often it was scanned', function () {
+    $this->freezeTime();
+    TryAgainScan::factory()->count(2)->create(['scanned_at' => now()->subDay()]);
+    TryAgainScan::factory()->create();
+
     Livewire::test(ListQrCodes::class)
         ->mountAction('tryAgainQr')
         ->assertMountedActionModalSeeHtml('<svg style="width:100%;height:auto"')
-        ->assertMountedActionModalSee(QrCode::tryAgainUrl());
+        ->assertMountedActionModalSee(QrCode::tryAgainUrl())
+        ->assertMountedActionModalSee('Scanned 3 times so far (1 today)');
 });
 
 it('lets admins update a claim\'s hand-over status and notes', function () {
@@ -199,13 +205,17 @@ it('includes the address and contacted mark in the CSV, even without an email', 
 });
 
 it('shows promo stats on the dashboard', function () {
+    $this->freezeTime();
     QrCode::factory()->forGift(Gift::CinnamonLifeDinner)->count(3)->create(['scan_count' => 1]);
     QrCode::factory()->forGift(Gift::SpaCeylon)->count(2)->create();
     Claim::factory()->create(['qr_code_id' => QrCode::factory()->forGift(Gift::SpaCeylon)]);
+    TryAgainScan::factory()->count(4)->create(['scanned_at' => now()->subDay()]);
+    TryAgainScan::factory()->count(3)->create();
 
     Livewire::test(PromoStatsOverview::class)
         ->assertSee('Gift QR codes scanned')
         ->assertSee('3 / 6')
+        ->assertSeeInOrder(['Try-again card scans', '7', '3 today'])
         ->assertSee('Spa Ceylon Gift Vouchers claimed')
         ->assertSee('1 / 3')
         ->assertSee('Waiting for hand-over');

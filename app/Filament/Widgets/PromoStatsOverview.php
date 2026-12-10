@@ -6,6 +6,7 @@ use App\Enums\ClaimStatus;
 use App\Enums\Gift;
 use App\Models\Claim;
 use App\Models\QrCode;
+use App\Models\TryAgainScan;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -37,6 +38,10 @@ class PromoStatsOverview extends StatsOverviewWidget
                 ->description(round($scanned / $total * 100).'% of gift packages found')
                 ->icon(Heroicon::OutlinedQrCode),
         ];
+
+        $stats[] = Stat::make('Try-again card scans', number_format(TryAgainScan::query()->count()))
+            ->description(number_format(TryAgainScan::countToday()).' today · packages without a gift')
+            ->icon(Heroicon::OutlinedArrowPath);
 
         foreach (Gift::cases() as $gift) {
             $available = (int) ($codesByGift[$gift->value] ?? 0);

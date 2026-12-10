@@ -7,6 +7,7 @@ use App\Enums\Gift;
 use App\Filament\Resources\QrCodes\QrCodeResource;
 use App\Models\Claim;
 use App\Models\QrCode;
+use App\Models\TryAgainScan;
 use App\Services\Print\QrCardRenderer;
 use App\Services\QrCodeExporter;
 use App\Services\QrCodeGenerator;
@@ -35,7 +36,7 @@ class ListQrCodes extends ListRecords
     }
 
     /**
-     * Deletes every QR code and claim, so codes can be generated again.
+     * Deletes every QR code, claim and try-again scan, so codes can be generated again.
      * Needs "DELETE" typed in, because printed codes stop working.
      */
     private function clearAllAction(): Action
@@ -44,7 +45,7 @@ class ListQrCodes extends ListRecords
             ->label('Clear all data')
             ->icon(Heroicon::OutlinedTrash)
             ->color('danger')
-            ->visible(fn (): bool => QrCode::query()->exists() || Claim::query()->exists())
+            ->visible(fn (): bool => QrCode::query()->exists() || Claim::query()->exists() || TryAgainScan::query()->exists())
             ->authorize(fn (): bool => (bool) auth()->user()?->is_admin)
             ->modalIcon(Heroicon::OutlinedExclamationTriangle)
             ->modalIconColor('danger')
@@ -52,7 +53,8 @@ class ListQrCodes extends ListRecords
             ->modalDescription(function (): string {
                 $counts = app(ClearPromoData::class)->counts();
 
-                return "This permanently deletes {$counts['qr_codes']} QR codes ({$counts['scanned']} already scanned) "
+                return "This permanently deletes {$counts['qr_codes']} QR codes ({$counts['scanned']} already scanned), "
+                    ."{$counts['try_again_scans']} try-again card scans "
                     ."and {$counts['claims']} gift claims, including winners' names, phone numbers and NIC numbers. "
                     .'Any QR codes already printed will stop working. This cannot be undone. '
                     .($counts['claims'] > 0 ? 'Download the claims CSV first if you need a record of winners.' : '');
@@ -72,7 +74,7 @@ class ListQrCodes extends ListRecords
                 Notification::make()
                     ->success()
                     ->title('All promo data cleared')
-                    ->body("Deleted {$deleted['qr_codes']} QR codes and {$deleted['claims']} claims. You can now generate new QR codes.")
+                    ->body("Deleted {$deleted['qr_codes']} QR codes and {$deleted['claims']} claims, and reset the try-again scan count. You can now generate new QR codes.")
                     ->send();
             });
     }
@@ -87,7 +89,8 @@ class ListQrCodes extends ListRecords
             ->icon(Heroicon::OutlinedQrCode)
             ->color('gray')
             ->modalHeading('Shared "try again" QR code')
-            ->modalDescription('Print this same QR code on every package without a gift. It\'s included in the print ZIP as try-again.svg.')
+            ->modalDescription(fn (): string => 'Print this same QR code on every package without a gift. It\'s included in the print ZIP as try-again.svg. '
+                .'Scanned '.number_format(TryAgainScan::query()->count()).' times so far ('.number_format(TryAgainScan::countToday()).' today).')
             ->modalContent(fn () => view('filament.qr-code-preview', [
                 'url' => QrCode::tryAgainUrl(),
                 'svg' => app(QrCodeExporter::class)->svg(QrCode::tryAgainUrl()),
